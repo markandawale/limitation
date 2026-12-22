@@ -1,0 +1,35 @@
+name: build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y clang lld llvm make
+      - name: OpenOrbis toolchain
+        run: |
+          curl -L -o oo.tar.gz https://github.com/StevenMiller123/OpenOrbis-PS4-Toolchain/releases/latest/download/openorbis_toolchain.tar.gz
+          mkdir oo && tar -xzf oo.tar.gz -C oo
+          FSELF=$(find "$PWD/oo" -path '*bin/linux/create-fself' | head -1)
+          ROOT=$(dirname "$(dirname "$(dirname "$FSELF")")")
+          echo "Toolchain root: $ROOT"
+          ls "$ROOT"
+          chmod -R +x "$ROOT/bin/linux"
+          echo "--- all errno.h files:"
+          find "$ROOT" -name errno.h
+          HDR=$(find "$ROOT" -path '*/include/errno.h' | head -1)
+          if [ -z "$HDR" ]; then HDR=$(find "$ROOT" -name errno.h | head -1); fi
+          echo "OO_PS4_TOOLCHAIN=$ROOT" >> $GITHUB_ENV
+          if [ -n "$HDR" ]; then echo "CPATH=$(dirname "$HDR")" >> $GITHUB_ENV; fi
+      - name: GoldHEN SDK
+        run: |
+          git clone https://github.com/GoldHEN/GoldHEN_Plugins_SDK
+          cd GoldHEN_Plugins_SDK && make
+          echo "GOLDHEN_SDK=$PWD" >> $GITHUB_ENV
+      - name: Build plugin
+        run: make
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugins
+          path: bin/plugins
